@@ -1,0 +1,70 @@
+name: WeakNet
+options:
+  bundleIdPrefix: com.weaknet
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "16.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: "NO"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: "NO"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    PROVISIONING_PROFILE_SPECIFIER: ""
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "6"
+
+targets:
+  WeakNet:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: WeakNet
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_NAME: WeakNet
+        PRODUCT_BUNDLE_IDENTIFIER: com.weaknet.tool
+        INFOPLIST_FILE: WeakNet/Info.plist
+        CODE_SIGN_ENTITLEMENTS: WeakNet/WeakNet.entitlements
+    dependencies:
+      - target: WeakNetTunnel
+        embed: true
+
+  WeakNetTunnel:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: WeakNetTunnel
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_NAME: WeakNetTunnel
+        PRODUCT_BUNDLE_IDENTIFIER: com.weaknet.tool.tunnel
+        INFOPLIST_FILE: WeakNetTunnel/Info.plist
+        CODE_SIGN_ENTITLEMENTS: WeakNetTunnel/WeakNetTunnel.entitlements
+
+schemes:
+  WeakNet:
+    build:
+      targets:
+        WeakNet: all
+        WeakNetTunnel: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+# 改本文件任意内容即触发 CI 重新构建

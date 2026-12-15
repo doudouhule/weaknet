@@ -1,0 +1,92 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          echo "--- installed ---"
+          ls -d /Applications/Xcode*.app || true
+          for ver in 27 26; do
+            pick=$(ls -d /Applications/Xcode_${ver}*.app 2>/dev/null | tail -1)
+            if [ -n "$pick" ]; then
+              echo "select $pick"
+              sudo xcode-select -s "$pick"
+              break
+            fi
+          done
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project WeakNet.xcodeproj \
+            -scheme WeakNet \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -n 80
+
+      - name: Package IPA
+        if: success()
+        run: |
+          APP="build/Build/Products/Release-iphoneos/WeakNet.app"
+          echo "--- app bundle ---"
+          ls -la "$APP"
+          echo "--- PlugIns ---"
+          ls -la "$APP/PlugIns" || true
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry ../WeakNet-unsigned.ipa Payload
+          cd .. && ls -la WeakNet-unsigned.ipa
+
+      - name: Upload artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeakNet-unsigned-ipa
+          path: WeakNet-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Create release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v2.0.${{ github.run_number }}"
+          gh release create "$TAG" WeakNet-unsigned.ipa \
+            --title "WeakNet $TAG" \
+            --notes "未签名 IPA。自签（如 AltStore / 全能签 等）后安装；详见 README。主 App bundle id: com.weaknet.tool，隧道扩展: com.weaknet.tool.tunnel。"
+          echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
