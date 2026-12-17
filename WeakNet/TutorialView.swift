@@ -83,9 +83,9 @@ struct TutorialView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            numbered("1", "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选「留影工具」。")
-            numbered("2", "回到 App 点一下输入框，点键盘左下角的地球按钮 → 选「留影工具」，系统键盘消失，只剩底部一条薄条 + 左下角的小地球键（点它就能切回别的输入法）。")
-            numbered("3", "想恢复系统键盘：设置 → 通用 → 键盘 → 键盘 → 左滑「留影工具」→ 删除。")
+            numbered("1", "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选「留影工具」（只加一次）。")
+            numbered("2", "回到 App 点「隐藏键盘」→ 打开开关：输入法会被直接切到「留影工具」的空白键盘，屏幕底部只剩 1pt 的一条缝 —— 没有键盘、没有薄条、没有地球键、没有候选栏。")
+            numbered("3", "要恢复系统键盘：回 App 把开关关掉（会自动切回原来那个输入法）；实在切不回就 设置 → 通用 → 键盘 → 键盘 → 左滑「留影工具」→ 删除。")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)

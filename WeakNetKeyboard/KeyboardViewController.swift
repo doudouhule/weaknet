@@ -1,29 +1,30 @@
 import UIKit
 
-/// 「留影工具」的空白键盘 —— 把系统键盘"藏起来"的同时，留一个切换输入法的小地球键。
+/// 「留影工具」的空白键盘 —— 让系统键盘"隐身"。
 ///
-/// 用法：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 留影工具；
-/// 之后在任何输入框点左下角地球键切到它，键盘就只剩底部一条 44pt 的透明薄条，
-/// 左上（左下角）一个地球键可以切回别的输入法（和接了外置键盘很像）。
+/// 用法（只需做一次）：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 留影工具；
+/// 之后在「留影工具」App 里打开「隐藏键盘」开关，App 会把输入法直接切到它，
+/// 屏幕上就只剩 1pt 的一条缝 —— 没有键盘、没有地球键、没有候选栏，跟接了外置键盘一样。
 ///
 /// 要点：
-/// 1. 根视图高度约束成 44pt（优先级必须 required，低了会被系统自带的键盘高度约束压掉，
-///    键盘照旧弹 216pt 出来）；背景透明、不放任何按键；
+/// 1. 根视图高度 1pt（优先级必须 required，低了会被系统自带的键盘高度约束压掉，
+///    键盘照旧弹 216pt 出来）；背景透明、不放任何按键、不要地球键 —— 开关都在 App 里，
+///    录屏里必须是干干净净的；
 /// 2. 宿主 App 的输入框依然保持聚焦，光标照常闪 —— 绝不能调用 dismissKeyboard()，
 ///    那会结束当前输入会话（游戏里的聊天窗会直接关掉）；
-/// 3. 自己画一个地球键（handleInputModeList），不然切不回来；
-/// 4. 清空 inputAssistantItem 的按钮组，去掉 iPadOS 键盘上方那条「输入辅助栏」
-///    （听写 / 文本格式 / 收起键盘 那一排）。
+/// 3. 清空 inputAssistantItem 的按钮组，去掉 iPadOS 键盘上方那条「输入辅助栏」
+///    （听写 / 文本格式 / 收起键盘 那一排）；
+/// 4. needsInputModeSwitchKey = false：不要系统那套切换地球键。
 final class KeyboardViewController: UIInputViewController {
 
-    /// 键盘高度：只留一条薄条给小地球键，其余全透明。
-    private static let hiddenHeight: CGFloat = 44
+    /// 键盘高度：1pt 的隐形高度（只剩屏幕底部一条缝）。
+    private static let hiddenHeight: CGFloat = 1
 
     private var heightConstraint: NSLayoutConstraint?
     private var clampAttempts = 0
 
-    /// 需要输入法切换键 —— 由我们自己画（见 globeButton），系统自带的那套不显示。
-    override var needsInputModeSwitchKey: Bool { true }
+    /// 不要系统的输入法切换键（切回系统键盘由 App 的开关负责）。
+    override var needsInputModeSwitchKey: Bool { false }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -49,23 +50,6 @@ final class KeyboardViewController: UIInputViewController {
             filler.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             filler.topAnchor.constraint(equalTo: view.topAnchor),
             filler.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-
-        // 左下角：切换输入法（地球）键。点一下 / 长按都会弹出系统的输入法列表。
-        let globe = UIButton(type: .system)
-        globe.translatesAutoresizingMaskIntoConstraints = false
-        globe.setImage(UIImage(systemName: "globe"), for: .normal)
-        globe.tintColor = .white
-        globe.backgroundColor = UIColor(white: 0, alpha: 0.45)
-        globe.layer.cornerRadius = 9
-        globe.accessibilityLabel = "切换输入法"
-        globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        view.addSubview(globe)
-        NSLayoutConstraint.activate([
-            globe.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            globe.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6),
-            globe.widthAnchor.constraint(equalToConstant: 34),
-            globe.heightAnchor.constraint(equalToConstant: 34),
         ])
     }
 
