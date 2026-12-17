@@ -37,29 +37,14 @@ enum KeyboardHider {
 
     static var isEnabled: Bool { ourIdentifier != nil }
 
-    /// 现在用的输入法 identifier（要有输入框在聚焦才有值）。
-    static var currentIdentifier: String? {
-        guard let mode = UITextInputMode.current else { return nil }
-        return identifier(of: mode)
-    }
-
-    /// 现在是不是「隐藏键盘」生效中。
-    static var isHiding: Bool {
-        guard let current = currentIdentifier else { return false }
-        return current.hasPrefix(keyboardBundleID)
-    }
-
     /// 打开「隐藏键盘」：把输入法切到「留影工具」空白键盘。
     @discardableResult
     static func turnOn() -> Bool {
         guard let target = ourIdentifier else { return false }
-        if let current = currentIdentifier, !current.hasPrefix(keyboardBundleID) {
-            UserDefaults.standard.set(current, forKey: previousKey)
-        }
         return switchInputMode(to: target)
     }
 
-    /// 关掉「隐藏键盘」：切回打开之前的那个输入法。
+    /// 关掉「隐藏键盘」：切回其它输入法（优先切回上次记录的那个）。
     @discardableResult
     static func turnOff() -> Bool {
         let others = allIdentifiers.filter { !$0.hasPrefix(keyboardBundleID) }
@@ -141,8 +126,6 @@ struct HideKeyboardView: View {
     @AppStorage("wn.hideKeyboard.on") private var isOn = false
     @State private var testText = ""
     @State private var note = ""
-    @State private var probeResult = ""
-    @FocusState private var probing: Bool
 
     var body: some View {
         NavigationStack {
@@ -251,13 +234,6 @@ struct HideKeyboardView: View {
 
             TextField("点这里，看键盘还会不会弹出来", text: $testText)
                 .textFieldStyle(.roundedBorder)
-                .focused($probing)
-
-            if !probeResult.isEmpty {
-                Text(probeResult)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
 
             Text("开着开关点这个输入框：键盘整块不出来（只剩底部一条缝）就说明生效了。")
                 .font(.footnote)
@@ -306,28 +282,15 @@ struct HideKeyboardView: View {
                 return
             }
             isOn = true
-            note = "已把输入法切到「留影工具」空白键盘…"
-            probe()
+            note = "已打开：输入法已经切到「留影工具」空白键盘。现在点下面的输入框试试 —— 键盘整块不出来（只剩底部一条缝）就对了。"
         } else {
             guard KeyboardHider.turnOff() else {
-                note = "切回原来的输入法失败 —— 看下面「如果不生效」。"
+                isOn = false
+                note = "切回其它输入法失败：这台系统上没找到能切回去的键盘 —— 看下面「如果不生效」。"
                 return
             }
             isOn = false
-            note = "已关闭，输入法已切回原来那个。"
-            probe()
-        }
-    }
-
-    /// 借下面那个输入框确认一下当前输入法到底变成什么了。
-    private func probe() {
-        probeResult = ""
-        probing = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-            let current = KeyboardHider.currentIdentifier
-            let name = current.map { $0.hasPrefix(KeyboardHider.keyboardBundleID) ? "留影工具（隐藏键盘）" : $0 } ?? "没读到"
-            probeResult = "当前输入法：" + name + (KeyboardHider.isHiding ? " · 隐藏中" : "")
-            probing = false
+            note = "已关闭：输入法已切回其它键盘，系统键盘恢复正常。"
         }
     }
 }
