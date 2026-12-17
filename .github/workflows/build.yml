@@ -59,6 +59,17 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log | tail -n 80
 
+      - name: Publish failure log (temp, remove after fix)
+        if: failure()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp build.log ci-last-build.log || true
+          git checkout -B ci-log
+          git add -f ci-last-build.log
+          git commit -m "ci log 20261217T165319Z" || true
+          git push -f origin ci-log
+
       - name: Package IPA
         if: success()
         run: |
