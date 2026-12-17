@@ -59,17 +59,6 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log | tail -n 80
 
-      - name: Publish failure log (temp, remove after fix)
-        if: failure()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp build.log ci-last-build.log || true
-          git checkout -B ci-log
-          git add -f ci-last-build.log
-          git commit -m "ci log 20261217T165319Z" || true
-          git push -f origin ci-log
-
       - name: Package IPA
         if: success()
         run: |
@@ -101,4 +90,3 @@ jobs:
             --title "留影工具 0.10.0 公测版 (build ${{ github.run_number }})" \
             --notes "未签名 IPA。自签（如 AltStore / 全能签 等）后安装，详见 README。主 App bundle id: com.weaknet.tool；隧道扩展: com.weaknet.tool.tunnel；隐藏键盘扩展: com.weaknet.tool.keyboard。"
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
-# ci trigger probe
