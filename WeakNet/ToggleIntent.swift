@@ -7,7 +7,7 @@ import Foundation
 struct ToggleWeakNetIntent: AppIntent {
 
     static let title: LocalizedStringResource = "切换断网"
-    static let description = IntentDescription("开启或关闭弱网：开启后本机所有流量被丢弃，等效断网。")
+    static let description = IntentDescription("一键断网：开启后本机所有流量被丢弃，等效断网。")
     static let openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -22,6 +22,6 @@ struct ToggleWeakNetIntent: AppIntent {
             if target { return .result(dialog: "已断网") }
             return .result(dialog: "已恢复网络")
         }
-        return .result(dialog: "切换失败，请回到「弱网」App 里再点一次")
+        return .result(dialog: "切换失败，请回到「留影工具」App 里再点一次")
     }
 }

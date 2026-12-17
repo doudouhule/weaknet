@@ -148,7 +148,7 @@ final class TunnelController: NSObject, ObservableObject {
         proto.serverAddress = "weaknet"
         applyTrafficFlags(to: proto)
         m.protocolConfiguration = proto
-        m.localizedDescription = "弱网"
+        m.localizedDescription = "留影工具"
         m.isEnabled = true
         m.isOnDemandEnabled = false
         return m
@@ -156,6 +156,7 @@ final class TunnelController: NSObject, ObservableObject {
 
     /// 启动：顺便打开「按需重连」——扩展万一被系统回收，iOS 会自动把它拉起来。
     private func start(_ manager: NETunnelProviderManager, completion: ((Bool) -> Void)?) {
+        manager.localizedDescription = "留影工具"
         manager.isEnabled = true
         manager.isOnDemandEnabled = true
         manager.onDemandRules = [NEOnDemandRuleConnect()]

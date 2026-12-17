@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var tunnel: TunnelController
     @State private var showTutorial = false
+    @State private var showHideKeyboard = false
 
     private var accent: Color { tunnel.isOn ? .red : .green }
 
@@ -21,14 +22,20 @@ struct ContentView: View {
                     }
 
                     hintCard
+                    hideKeyboardButton
                     tutorialButton
+
+                    Text("留影工具 0.10.0 公测版")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 4)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 32)
             }
             .background(backgroundView.ignoresSafeArea())
-            .navigationTitle("弱网")
+            .navigationTitle("留影工具")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -41,6 +48,9 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showTutorial) {
                 TutorialView()
+            }
+            .sheet(isPresented: $showHideKeyboard) {
+                HideKeyboardView()
             }
         }
         .onAppear { tunnel.reload() }
@@ -136,6 +146,34 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var hideKeyboardButton: some View {
+        Button {
+            showHideKeyboard = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "keyboard.badge.ellipsis")
+                    .font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("隐藏键盘")
+                        .font(.subheadline.weight(.semibold))
+                    Text("点输入框不再弹出系统键盘")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .wnCard(cornerRadius: 18)
+        .accessibilityLabel("隐藏键盘")
     }
 
     private var tutorialButton: some View {

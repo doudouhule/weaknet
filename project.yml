@@ -18,8 +18,8 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
     PROVISIONING_PROFILE_SPECIFIER: ""
-    MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "0.10.0"
+    CURRENT_PROJECT_VERSION: "8"
 
 targets:
   WeakNet:
@@ -41,6 +41,8 @@ targets:
     dependencies:
       - target: WeakNetTunnel
         embed: true
+      - target: WeakNetKeyboard
+        embed: true
 
   WeakNetTunnel:
     type: app-extension
@@ -58,12 +60,27 @@ targets:
         INFOPLIST_FILE: WeakNetTunnel/Info.plist
         CODE_SIGN_ENTITLEMENTS: WeakNetTunnel/WeakNetTunnel.entitlements
 
+  WeakNetKeyboard:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: WeakNetKeyboard
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_NAME: WeakNetKeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.weaknet.tool.keyboard
+        INFOPLIST_FILE: WeakNetKeyboard/Info.plist
+
 schemes:
   WeakNet:
     build:
       targets:
         WeakNet: all
         WeakNetTunnel: all
+        WeakNetKeyboard: all
     run:
       config: Debug
     archive:

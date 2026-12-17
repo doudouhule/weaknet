@@ -9,6 +9,7 @@ struct TutorialView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     stepsCard
+                    hideKeyboardCard
                     shortcutCard
                     faqCard
                     privacyCard
@@ -42,7 +43,7 @@ struct TutorialView: View {
                  "设备的所有网络请求都会被丢掉：App 的加载会一直转圈，最后超时。\n状态栏的 Wi‑Fi / 信号图标不会变，这是正常的 —— 隧道是在系统底层把包丢了。")
             step("3", "wifi",
                  "点「恢复网络」",
-                 "网络立刻恢复。也可以在「设置 → VPN」里把「弱网」关掉，但在 App 里点更快。")
+                 "网络立刻恢复。也可以在「设置 → VPN」里把「留影工具」关掉，但在 App 里点更快。")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
@@ -68,6 +69,27 @@ struct TutorialView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    // MARK: - 隐藏键盘
+
+    private var hideKeyboardCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("隐藏键盘（公测）", systemImage: "keyboard.badge.ellipsis")
+                .font(.headline)
+
+            Text("开启后，点任何输入框都不会再弹出系统键盘 —— 和连了外置键盘一样。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            numbered("1", "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选「留影工具」。")
+            numbered("2", "回到 App 点一下输入框，点键盘左下角的地球按钮 → 选「留影工具」，键盘就消失了。")
+            numbered("3", "想恢复系统键盘：设置 → 通用 → 键盘 → 键盘 → 左滑「留影工具」→ 删除。")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .wnCard()
     }
 
     // MARK: - 快捷指令
@@ -120,10 +142,10 @@ struct TutorialView: View {
                 "有些内容在断网前就已经被客户端缓存（或已渲染在内存里），断网不会让它消失。杀一次 App 重进，或在断网前先清掉它，就按断网状态走了。")
 
             faq("为什么状态栏的时间 / 信号没变？",
-                "「弱网」是在网络栈层面丢包，不是飞行模式。系统仍然认为自己有网，所以图标不变。")
+                "「留影工具」是在网络栈层面丢包，不是飞行模式。系统仍然认为自己有网，所以图标不变。")
 
-            faq("开了「弱网」，别的 VPN / 加速器还能用吗？",
-                "不能。iOS 同时只允许一个 VPN 隧道在跑，后开的会把「弱网」顶掉。")
+            faq("开了「留影工具」，别的 VPN / 加速器还能用吗？",
+                "不能。iOS 同时只允许一个 VPN 隧道在跑，后开的会把「留影工具」顶掉。")
 
             faq("支持哪些系统？",
                 "iOS 16 及以上（iPhone / iPad）。系统版本 ≥ 26 的设备会自动用上液态玻璃界面。")
@@ -153,7 +175,7 @@ struct TutorialView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("隐私", systemImage: "lock.shield")
                 .font(.headline)
-            Text("「弱网」不收集、不上传任何数据，也不包含任何第三方 SDK。断网 = 本机的 VPN 隧道把流量丢掉，流量不会经过任何服务器。")
+            Text("「留影工具」不收集、不上传任何数据，也不包含任何第三方 SDK。断网 = 本机的 VPN 隧道把流量丢掉，流量不会经过任何服务器。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

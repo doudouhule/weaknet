@@ -85,9 +85,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v2.0.${{ github.run_number }}"
+          TAG="v0.10.0-build${{ github.run_number }}"
           gh release create "$TAG" WeakNet-unsigned.ipa \
-            --title "WeakNet $TAG" \
-            --notes "未签名 IPA。自签（如 AltStore / 全能签 等）后安装；详见 README。主 App bundle id: com.weaknet.tool，隧道扩展: com.weaknet.tool.tunnel。"
+            --title "留影工具 0.10.0 公测版 (build ${{ github.run_number }})" \
+            --notes "未签名 IPA。自签（如 AltStore / 全能签 等）后安装，详见 README。主 App bundle id: com.weaknet.tool；隧道扩展: com.weaknet.tool.tunnel；隐藏键盘扩展: com.weaknet.tool.keyboard。"
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
 # ci trigger probe
