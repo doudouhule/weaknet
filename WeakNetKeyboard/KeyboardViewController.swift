@@ -5,15 +5,21 @@ import UIKit
 /// 用法：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 留影工具；
 /// 之后在任何输入框点左下角地球键切到它，键盘就不再占屏幕了（和连了外置键盘一样）。
 ///
-/// 实现思路：
-/// 1. 键盘高度压到 1pt（系统键盘 iPhone 上 216pt 起），背景透明、不放任何按键 —— 看上去就是没有键盘；
-/// 2. 宿主 App 的输入框依然保持聚焦，光标照常闪，跟接硬件键盘时的表现一致；
-/// 3. 万一某些系统版本不接受这么小的高度（实机拿到的高度仍然很大），0.8 秒后自动 dismissKeyboard()，
-///    效果同样是「点了输入框也不会弹出键盘」。
+/// 要点：
+/// 1. 根视图高度约束成 1pt（优先级必须 required，低了会被系统自带的键盘高度约束压掉，
+///    键盘照旧弹 216pt 出来）；背景透明、不放任何按键；
+/// 2. 宿主 App 的输入框依然保持聚焦，光标照常闪 —— 绝不能调用 dismissKeyboard()，
+///    那会结束当前输入会话（游戏里的聊天窗会直接关掉）；
+/// 3. 不显示系统自带的输入法切换键 / 底部 Dock，键盘才是真的空白。
 final class KeyboardViewController: UIInputViewController {
 
+    private static let hiddenHeight: CGFloat = 1
+
     private var heightConstraint: NSLayoutConstraint?
-    private var fallbackScheduled = false
+    private var clampAttempts = 0
+
+    /// 不要系统生成输入法切换键（地球键 / 底部 Dock 栏）。
+    override var needsInputModeSwitchKey: Bool { false }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -22,32 +28,53 @@ final class KeyboardViewController: UIInputViewController {
         view.isOpaque = false
         view.clipsToBounds = true
 
-        let constraint = view.heightAnchor.constraint(equalToConstant: 1)
-        constraint.priority = UILayoutPriority(999)
-        constraint.isActive = true
-        heightConstraint = constraint
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        view.backgroundColor = .clear
-        scheduleFallbackCheck()
+        // 放一个用 Auto Layout 撑满根视图的透明子视图：
+        // 根视图里一个 Auto Layout 子视图都没有时，系统有时不会应用我们加的高度约束。
+        let filler = UIView()
+        filler.translatesAutoresizingMaskIntoConstraints = false
+        filler.isUserInteractionEnabled = false
+        filler.backgroundColor = .clear
+        view.addSubview(filler)
+        NSLayoutConstraint.activate([
+            filler.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            filler.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            filler.topAnchor.constraint(equalTo: view.topAnchor),
+            filler.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        fallbackScheduled = false
+        installHeightConstraintIfNeeded()
     }
 
-    private func scheduleFallbackCheck() {
-        guard !fallbackScheduled else { return }
-        fallbackScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            guard let self = self else { return }
-            // 系统没接受 1pt 的高度（键盘还是很大）：直接把它收掉，观感上同样是「唤不出来」。
-            if self.view.bounds.height > 80 {
-                self.dismissKeyboard()
-            }
-        }
+    override func updateViewConstraints() {
+        super.updateViewConstraints()
+        installHeightConstraintIfNeeded()
+        heightConstraint?.constant = Self.hiddenHeight
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        heightConstraint?.constant = Self.hiddenHeight
+        clampFrameIfNeeded()
+    }
+
+    private func installHeightConstraintIfNeeded() {
+        guard heightConstraint == nil else { return }
+        let constraint = view.heightAnchor.constraint(equalToConstant: Self.hiddenHeight)
+        constraint.priority = .required
+        constraint.isActive = true
+        heightConstraint = constraint
+    }
+
+    /// 兜底：如果系统还是把根视图排成了整块键盘的高度，直接把 frame 压扁。
+    /// 只试 3 次，避免和系统布局互相拉扯成死循环。
+    private func clampFrameIfNeeded() {
+        guard clampAttempts < 3, view.bounds.height > Self.hiddenHeight else { return }
+        clampAttempts += 1
+        var frame = view.frame
+        frame.size.height = Self.hiddenHeight
+        view.frame = frame
     }
 }
