@@ -84,7 +84,7 @@ struct TutorialView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             numbered("1", "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选「留影工具」。")
-            numbered("2", "回到 App 点一下输入框，点键盘左下角的地球按钮 → 选「留影工具」，键盘就消失了。")
+            numbered("2", "回到 App 点一下输入框，点键盘左下角的地球按钮 → 选「留影工具」，系统键盘消失，只剩底部一条薄条 + 左下角的小地球键（点它就能切回别的输入法）。")
             numbered("3", "想恢复系统键盘：设置 → 通用 → 键盘 → 键盘 → 左滑「留影工具」→ 删除。")
         }
         .frame(maxWidth: .infinity, alignment: .leading)

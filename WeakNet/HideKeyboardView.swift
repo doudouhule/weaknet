@@ -102,7 +102,7 @@ struct HideKeyboardView: View {
 
             step("1", "点下面的「打开键盘设置」，进入 设置 → 通用 → 键盘 → 键盘。")
             step("2", "点「添加新键盘」→ 选「留影工具」。")
-            step("3", "回到这个页面，点下面的输入框，点键盘左下角的地球按钮 → 选「留影工具」。键盘会立刻消失 —— 之后就一直是隐藏键盘的状态了。")
+            step("3", "回到这个页面，点下面的输入框，点键盘左下角的地球按钮 → 选「留影工具」。系统键盘就没了，只剩底部一条薄条 + 左下角一个小地球键（点它就能切回别的输入法）。")
 
             Button {
                 KeyboardHider.openKeyboardSettings()
@@ -148,7 +148,7 @@ struct HideKeyboardView: View {
                 .textFieldStyle(.roundedBorder)
 
             Text(enabled
-                 ? "点上面的输入框 → 点地球按钮 → 选「留影工具」→ 键盘就会消失。"
+                 ? "点上面的输入框 → 点地球按钮 → 选「留影工具」→ 系统键盘就只剩底部一条薄条。"
                  : "现在系统里还没有启用「留影工具」键盘，先按上面三步把它加进去。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
