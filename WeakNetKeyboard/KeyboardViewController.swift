@@ -50,7 +50,4 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
     }
-
-    /// 这个键盘不产生任何文字。
-    override var hasText: Bool { false }
 }
