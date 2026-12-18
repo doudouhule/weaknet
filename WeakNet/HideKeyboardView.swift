@@ -64,43 +64,34 @@ enum KeyboardHider {
         let targetMode = mode(for: target)
         attemptLog.append("目标: \(target)")
         attemptLog.append("目标对象: \(targetMode.map { String(describing: type(of: $0)) } ?? "nil")")
+        attemptLog.append("切换前: \(currentIdentifier() ?? "nil")")
         let argument: AnyObject = (targetMode as AnyObject?) ?? (target as NSString)
         var called = false
 
         // ① UIKeyboardInputModeController：controller.currentInputMode = <mode>
-        for classSelector in ["sharedInputModeController", "sharedController", "defaultController", "sharedInstance"] {
-            guard let controller = singleton(className: "UIKeyboardInputModeController",
-                                            classSelector: classSelector) else { continue }
-            attemptLog.append("UIKeyboardInputModeController.\(classSelector)：有")
-            for name in ["setCurrentInputMode:", "setCurrentInputMode:userInitiated:", "setInputMode:"] {
-                if call(controller, name, argument: argument) { called = true }
-            }
+        if let controller = singleton(className: "UIKeyboardInputModeController",
+                                      classSelector: "sharedInputModeController") {
+            attemptLog.append("UIKeyboardInputModeController.sharedInputModeController：拿到")
+            if call(controller, "setCurrentInputMode:", argument: argument) { called = true }
+            if call(controller, "_setCurrentInputMode:force:", argument: argument) { called = true }
+            if call(controller, "setInputMode:", argument: argument) { called = true }
+            if verify(target) { return true }
+            if call(controller, "updateCurrentInputMode", argument: nil) { called = true }
             if verify(target) { return true }
         }
 
         // ② UIKeyboardImpl：impl.setInputMode(<mode>)
         for classSelector in ["sharedInstance", "activeInstance"] {
-            guard let impl = singleton(className: "UIKeyboardImpl", classSelector: classSelector) else { continue }
-            attemptLog.append("UIKeyboardImpl.\(classSelector)：有")
-            for name in ["setInputMode:", "setKeyboardInputMode:", "setInputMode:userInitiated:"] {
-                if call(impl, name, argument: argument) { called = true }
+            guard let impl = singleton(className: "UIKeyboardImpl", classSelector: classSelector) else {
+                attemptLog.append("UIKeyboardImpl.\(classSelector)：nil")
+                continue
             }
+            attemptLog.append("UIKeyboardImpl.\(classSelector)：拿到")
+            if call(impl, "setInputMode:", argument: argument) { called = true }
             if verify(target) { return true }
-        }
-
-        // ③ 兜底：在 controller 的实例方法里，凡是名字像 setter 又带 inputMode / currentInput 的都试一下。
-        if let controller = singleton(className: "UIKeyboardInputModeController",
-                                      classSelector: "sharedInputModeController") {
-            let candidates = methodNames(type(of: controller), classMethods: false).filter { name in
-                let s = name.lowercased()
-                let isSetter = s.hasPrefix("set") || s.hasPrefix("select") || s.hasPrefix("change")
-                let aboutMode = s.contains("inputmode") || s.contains("currentinput")
-                let arity = name.filter { $0 == ":" }.count
-                return isSetter && aboutMode && arity >= 1 && arity <= 2
-            }
-            for name in candidates {
-                if call(controller, name, argument: argument) { called = true }
-            }
+            if call(impl, "setKeyboardInputMode:", argument: argument) { called = true }
+            if verify(target) { return true }
+            if call(impl, "setInputMode:userInitiated:", argument: argument) { called = true }
             if verify(target) { return true }
         }
 
@@ -117,8 +108,11 @@ enum KeyboardHider {
     }
 
     private static func verify(_ target: String) -> Bool {
-        guard let current = currentIdentifier() else { return false }
-        attemptLog.append("回读当前输入法: \(current)")
+        guard let current = currentIdentifier() else {
+            attemptLog.append("回读: nil")
+            return false
+        }
+        attemptLog.append("回读: \(current)")
         return current == target
     }
 
@@ -126,17 +120,17 @@ enum KeyboardHider {
     private static func singleton(className: String, classSelector: String) -> NSObject? {
         guard let cls = NSClassFromString(className) else { return nil }
         let sel = NSSelectorFromString(classSelector)
-        guard class_respondsToSelector(cls, sel),
-              let meta = object_getClass(cls as AnyObject),
-              let imp = class_getMethodImplementation(meta, sel) else { return nil }
+        // 注意：class_respondsToSelector(cls, sel) 只查「实例方法」，类方法必须走 class_getClassMethod。
+        guard let method = class_getClassMethod(cls, sel) else { return nil }
+        let imp = method_getImplementation(method)
         typealias ClassMethod = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
         let fn = unsafeBitCast(imp, to: ClassMethod.self)
         return fn(cls, sel)?.takeUnretainedValue() as? NSObject
     }
 
-    /// 调一个 1 参数（或 2 参数，第二个传 true）的 setter。
+    /// 调一个 0 参数 / 1 参数 / 2 参数（第二个传 true）的私有方法。
     @discardableResult
-    private static func call(_ object: NSObject, _ selectorName: String, argument: AnyObject) -> Bool {
+    private static func call(_ object: NSObject, _ selectorName: String, argument: AnyObject?) -> Bool {
         let sel = NSSelectorFromString(selectorName)
         guard object.responds(to: sel) else {
             attemptLog.append("  \(selectorName)：没有")
@@ -144,12 +138,15 @@ enum KeyboardHider {
         }
         let imp = object.method(for: sel)
         let arity = selectorName.filter { $0 == ":" }.count
-        if arity <= 1 {
+        if arity == 0 {
+            typealias Fn0 = @convention(c) (AnyObject, Selector) -> Void
+            unsafeBitCast(imp, to: Fn0.self)(object, sel)
+        } else if arity == 1 {
             typealias Fn1 = @convention(c) (AnyObject, Selector, AnyObject) -> Void
-            unsafeBitCast(imp, to: Fn1.self)(object, sel, argument)
+            unsafeBitCast(imp, to: Fn1.self)(object, sel, argument ?? NSNull())
         } else {
             typealias Fn2 = @convention(c) (AnyObject, Selector, AnyObject, Bool) -> Void
-            unsafeBitCast(imp, to: Fn2.self)(object, sel, argument, true)
+            unsafeBitCast(imp, to: Fn2.self)(object, sel, argument ?? NSNull(), true)
         }
         attemptLog.append("  \(selectorName)：已调用")
         return true
@@ -178,6 +175,7 @@ enum KeyboardHider {
             out.append("  \(identifier(of: mode) ?? "?")  <\(String(describing: type(of: mode)))>")
         }
         out.append("")
+        out.append("当前输入法(currentInputMode): \(currentIdentifier() ?? "nil")")
         for name in ["UIKeyboardImpl", "UIKeyboardInputModeController", "UIKeyboardInputMode"] {
             guard let cls = NSClassFromString(name) else {
                 out.append("✗ \(name)：不存在")
@@ -196,6 +194,11 @@ enum KeyboardHider {
                 return s.contains("inputmode") || s.contains("currentinput")
             }
             out.append("  实例方法: " + (filteredInstance.isEmpty ? "—" : filteredInstance.prefix(40).joined(separator: ", ")))
+            let shortcutNames = instanceNames.filter { n in
+                let s = n.lowercased()
+                return s.contains("shortcut") || s.contains("assistant")
+            }
+            out.append("  shortcut/assistant: " + (shortcutNames.isEmpty ? "—" : shortcutNames.prefix(40).joined(separator: ", ")))
         }
         out.append("")
         out.append("上次切换:")
