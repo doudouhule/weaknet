@@ -59,6 +59,7 @@ enum KeyboardHider {
 
     /// 私有接口切换输入法：把能想到的路子都试一遍，哪条存在就走哪条。
     /// 返回 true 表示至少成功调到了一个 setter（不一定确认生效 —— 回读结果记在 attemptLog）。
+    /// 回读确认之后还要「写偏好」（persist）—— 否则只有当前 App 里生效，换到别的 App 就露馅。
     private static func switchInputMode(to target: String) -> Bool {
         attemptLog = []
         let targetMode = mode(for: target)
@@ -69,15 +70,20 @@ enum KeyboardHider {
         var called = false
 
         // ① UIKeyboardInputModeController：controller.currentInputMode = <mode>
-        if let controller = singleton(className: "UIKeyboardInputModeController",
-                                      classSelector: "sharedInputModeController") {
+        if let controller = controller() {
             attemptLog.append("UIKeyboardInputModeController.sharedInputModeController：拿到")
             if call(controller, "setCurrentInputMode:", argument: argument) { called = true }
             if call(controller, "_setCurrentInputMode:force:", argument: argument) { called = true }
             if call(controller, "setInputMode:", argument: argument) { called = true }
-            if verify(target) { return true }
+            if verify(target) {
+                persist(controller, argument: argument)
+                return true
+            }
             if call(controller, "updateCurrentInputMode", argument: nil) { called = true }
-            if verify(target) { return true }
+            if verify(target) {
+                persist(controller, argument: argument)
+                return true
+            }
         }
 
         // ② UIKeyboardImpl：impl.setInputMode(<mode>)
@@ -88,20 +94,65 @@ enum KeyboardHider {
             }
             attemptLog.append("UIKeyboardImpl.\(classSelector)：拿到")
             if call(impl, "setInputMode:", argument: argument) { called = true }
-            if verify(target) { return true }
+            if verify(target) {
+                persist(controller(), argument: argument)
+                return true
+            }
             if call(impl, "setKeyboardInputMode:", argument: argument) { called = true }
-            if verify(target) { return true }
+            if verify(target) {
+                persist(controller(), argument: argument)
+                return true
+            }
             if call(impl, "setInputMode:userInitiated:", argument: argument) { called = true }
-            if verify(target) { return true }
+            if verify(target) {
+                persist(controller(), argument: argument)
+                return true
+            }
         }
 
         return called
     }
 
+    private static func controller() -> NSObject? {
+        singleton(className: "UIKeyboardInputModeController", classSelector: "sharedInputModeController")
+    }
+
+    /// 把「当前输入法」写进系统偏好。
+    ///
+    /// 只改 `currentInputMode` 只是改了当前进程里的内存：别的 App（以及回到本 App 重新弹键盘时）
+    /// 读的是偏好值，于是会出现「这里刚关掉，切到别的 App 还是没键盘；来回开关几次才好」。
+    /// 这里调的是系统「地球键」切输入法时走的同一批方法（名字取自 UIKit 的运行时方法表）。
+    private static func persist(_ controller: NSObject?, argument: AnyObject) {
+        guard let controller = controller else { return }
+        attemptLog.append("写偏好:")
+        call(controller, "setCurrentInputModeInPreference:", argument: argument)
+        call(controller, "setCurrentUsedInputMode:", argument: argument)
+        call(controller, "setLastUsedInputMode:", argument: argument)
+        call(controller, "updateLastUsedInputMode:", argument: argument)
+        call(controller, "setNextInputModeToUse:", argument: argument)
+        call(controller, "_setCurrentAndNextInputModePreference", argument: nil)
+        call(controller, "updateCurrentAndNextInputModes", argument: nil)
+        attemptLog.append("偏好里的输入法: \(preferenceIdentifier() ?? "nil")")
+    }
+
+    /// 系统偏好里记着的当前输入法 —— 别的 App / 重新弹键盘时读的是这个。
+    static func preferenceIdentifier() -> String? {
+        guard let controller = controller(),
+              controller.responds(to: NSSelectorFromString("currentInputModeInPreference")),
+              let mode = controller.value(forKey: "currentInputModeInPreference") as? UITextInputMode else { return nil }
+        return identifier(of: mode)
+    }
+
+    /// 给界面看的当前输入法名字。
+    static var currentDisplay: String {
+        guard let id = currentIdentifier() else { return "未知" }
+        if id.hasPrefix(keyboardBundleID) { return "留影工具键盘（隐藏键盘中）" }
+        return "系统输入法（\(id)）"
+    }
+
     /// 回读当前输入法 identifier（读得到才会返回；读不到返回 nil）。
-    private static func currentIdentifier() -> String? {
-        guard let controller = singleton(className: "UIKeyboardInputModeController",
-                                         classSelector: "sharedInputModeController"),
+    static func currentIdentifier() -> String? {
+        guard let controller = controller(),
               controller.responds(to: NSSelectorFromString("currentInputMode")),
               let mode = controller.value(forKey: "currentInputMode") as? UITextInputMode else { return nil }
         return identifier(of: mode)
@@ -176,6 +227,7 @@ enum KeyboardHider {
         }
         out.append("")
         out.append("当前输入法(currentInputMode): \(currentIdentifier() ?? "nil")")
+        out.append("偏好里的输入法(currentInputModeInPreference): \(preferenceIdentifier() ?? "nil")")
         for name in ["UIKeyboardImpl", "UIKeyboardInputModeController", "UIKeyboardInputMode"] {
             guard let cls = NSClassFromString(name) else {
                 out.append("✗ \(name)：不存在")
@@ -240,12 +292,14 @@ struct HideKeyboardView: View {
     @State private var testText = ""
     @State private var note = ""
     @State private var diagText = ""
+    @State private var current = ""
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     switchCard
+                    shortcutCard
                     if !KeyboardHider.isEnabled { installCard }
                     testCard
                     fallbackCard
@@ -265,6 +319,7 @@ struct HideKeyboardView: View {
         }
         .onAppear {
             if isOn && !KeyboardHider.isEnabled { isOn = false }
+            refreshCurrent()
         }
     }
 
@@ -291,6 +346,33 @@ struct HideKeyboardView: View {
             }
 
             Text("开关在 App 里，键盘不会再有任何可见的东西（没有薄条、没有地球键、没有候选栏）—— 和连了外置键盘一样。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("当前输入法：\(current.isEmpty ? "…" : current)")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .wnCard()
+    }
+
+    // MARK: - 快捷键横条
+
+    private var shortcutCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("键盘没了，但底下还有一条横条？", systemImage: "keyboard")
+                .font(.headline)
+
+            Text("把系统的「快捷键」关掉：设置 → 通用 → 键盘 → 关闭「快捷键」。关掉之后那一条（撤销 / 重做 / 粘贴）就彻底没了。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("这条横条是 iPad 给外接键盘用的「快捷键栏」，不归输入法管 —— 输入法再空也挡不住它，只能在系统设置里关。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -422,7 +504,12 @@ struct HideKeyboardView: View {
 
     // MARK: - 动作
 
+    private func refreshCurrent() {
+        current = KeyboardHider.currentDisplay
+    }
+
     private func apply(_ value: Bool) {
+        defer { refreshCurrent() }
         if value {
             guard KeyboardHider.isEnabled else {
                 note = "系统里还没有「留影工具」键盘：先按下面「第一次用」的三步加进去（只做一次）。"
