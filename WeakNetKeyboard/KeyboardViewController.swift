@@ -68,6 +68,31 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLayoutSubviews()
         heightConstraint?.constant = Self.hiddenHeight
         clampFrameIfNeeded()
+        hideShortcutBarIfVisible()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        hideShortcutBarIfVisible()
+    }
+
+    /// 试着藏掉 iPad 键盘上方那条「快捷键栏」（撤销 / 重做 / 粘贴 这一排）。
+    ///
+    /// 这条栏是宿主 App 按第一响应者的 inputAssistantItem 画的，正常不在我们进程里；
+    /// 但如果它在我们的 window 视图树里出现（类名带 Assistant / Shortcut），就把它藏掉。
+    /// 找不到就什么都不做。
+    private func hideShortcutBarIfVisible() {
+        guard let window = view.window else { return }
+        func walk(_ v: UIView, _ depth: Int) {
+            let name = NSStringFromClass(type(of: v)).lowercased()
+            if name.contains("assistant") || name.contains("shortcut") {
+                v.isHidden = true
+                v.alpha = 0
+            }
+            guard depth < 12 else { return }
+            for sub in v.subviews { walk(sub, depth + 1) }
+        }
+        walk(window, 0)
     }
 
     private func installHeightConstraintIfNeeded() {
