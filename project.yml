@@ -1,4 +1,4 @@
-name: WeakNet
+﻿name: WeakNet
 options:
   bundleIdPrefix: com.weaknet
   createIntermediateGroups: true
@@ -19,7 +19,7 @@ settings:
     CODE_SIGNING_ALLOWED: "NO"
     PROVISIONING_PROFILE_SPECIFIER: ""
     MARKETING_VERSION: "0.10.0"
-    CURRENT_PROJECT_VERSION: "14"
+    CURRENT_PROJECT_VERSION: "15"
 
 targets:
   WeakNet:
@@ -85,4 +85,4 @@ schemes:
       config: Debug
     archive:
       config: Release
-# 改本文件任意内容即触发 CI 重新构建
+# 鏀规湰鏂囦欢浠绘剰鍐呭鍗宠Е鍙?CI 閲嶆柊鏋勫缓

@@ -26,8 +26,22 @@ final class KeyboardViewController: UIInputViewController {
     /// 不要系统的输入法切换键（切回系统键盘由 App 的开关负责）。
     override var needsInputModeSwitchKey: Bool { false }
 
+    override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
+        super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
+        hasDictationKey = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        hasDictationKey = true
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        // 告诉系统「听写键我自己有」—— iOS 就不会再在键盘底下画那个麦克风按钮
+        // （Apple 文档：hasDictationKey = true 时系统不再显示自己的听写键）。
+        hasDictationKey = true
 
         view.backgroundColor = .clear
         view.isOpaque = false
@@ -55,6 +69,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        hasDictationKey = true
         installHeightConstraintIfNeeded()
     }
 
@@ -77,15 +92,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// 试着藏掉 iPad 键盘上方那条「快捷键栏」（撤销 / 重做 / 粘贴 这一排）。
+    /// 以及 iOS 26 iPhone 键盘底部那条「地球 / 麦克风」栏（UIKeyboardDockView 那一支）。
     ///
     /// 这条栏是宿主 App 按第一响应者的 inputAssistantItem 画的，正常不在我们进程里；
-    /// 但如果它在我们的 window 视图树里出现（类名带 Assistant / Shortcut），就把它藏掉。
+    /// 但如果它在我们的 window 视图树里出现（类名带 Assistant / Shortcut / Dock），就把它藏掉。
     /// 找不到就什么都不做。
     private func hideShortcutBarIfVisible() {
         guard let window = view.window else { return }
         func walk(_ v: UIView, _ depth: Int) {
-            let name = NSStringFromClass(type(of: v)).lowercased()
-            if name.contains("assistant") || name.contains("shortcut") {
+            let name = NSStringFromClass(type(of: v))
+            let lower = name.lowercased()
+            if lower.contains("assistant") || lower.contains("shortcut") || name.contains("KeyboardDock") {
                 v.isHidden = true
                 v.alpha = 0
             }
