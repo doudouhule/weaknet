@@ -16,7 +16,7 @@ enum KeyboardHider {
     private static let identifierSelector = NSSelectorFromString("identifier")
 
     /// 最近一次切换尝试的过程记录（诊断用）。
-    private(set) static var attemptLog: [String] = []
+    static private(set) var attemptLog: [String] = []
 
     private static func identifier(of mode: UITextInputMode) -> String? {
         let object = mode as NSObject
