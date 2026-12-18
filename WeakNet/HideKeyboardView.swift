@@ -258,6 +258,39 @@ enum KeyboardHider {
         return out.joined(separator: "\n")
     }
 
+    /// 键盘窗口的视图层级（诊断用）——
+    /// 找「底部那条地球 / 麦克风栏」是系统哪个视图画的，好决定下一版藏谁。
+    /// 用法：开着隐藏键盘，点一下「试一下」的输入框（键盘那块区域出来），再点按钮生成。
+    static func windowTree() -> String {
+        var lines: [String] = []
+        var budget = 260
+
+        func walk(_ v: UIView, _ depth: Int) {
+            guard budget > 0, depth <= 8 else { return }
+            let f = v.frame
+            var line = String(repeating: "  ", count: depth) + String(describing: type(of: v))
+            line += " \(Int(f.size.width))x\(Int(f.size.height))"
+            line += " y=\(Int(f.origin.y))"
+            if v.isHidden { line += " hidden" }
+            if v.alpha < 0.999 { line += " a=\(String(format: "%.2f", v.alpha))" }
+            lines.append(line)
+            budget -= 1
+            for sub in v.subviews { walk(sub, depth + 1) }
+        }
+
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+        lines.append("windows: \(windows.count)")
+        for (i, w) in windows.enumerated() {
+            lines.append("win\(i) \(type(of: w)) level=\(w.windowLevel.rawValue) hidden=\(w.isHidden) \(Int(w.frame.size.width))x\(Int(w.frame.size.height))")
+            // 普通窗口（App 自己）跳过，只看键盘/系统浮在外面的窗口
+            if w.windowLevel == .normal || w.isHidden { continue }
+            walk(w, 1)
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// 跳到 设置 → 通用 → 键盘 → 键盘。
     static func openKeyboardSettings() {
         openNext([
@@ -476,9 +509,19 @@ struct HideKeyboardView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            Text("找 iPhone 底部那条地球 / 麦克风栏：开着隐藏键盘时先点一下「试一下」的输入框，再点「键盘视图」，把出来的文字截图或复制发我。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             HStack(spacing: 12) {
                 Button("生成诊断信息") {
                     diagText = KeyboardHider.diagnostics()
+                }
+                .font(.subheadline.weight(.semibold))
+
+                Button("键盘视图") {
+                    diagText = KeyboardHider.windowTree()
                 }
                 .font(.subheadline.weight(.semibold))
 
