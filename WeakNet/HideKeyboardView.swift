@@ -113,48 +113,7 @@ enum KeyboardHider {
         return called
     }
 
-    // MARK: - 实验 B：把输入法清空
-
-    /// 实验 B（build 16）：把当前输入法设成 nil —— 看系统是不是干脆什么键盘都不弹（于是底栏也没有）。
-    /// 返回 true 表示回读到 currentInputMode == nil。
-    @discardableResult
-    static func experimentClearInputMode() -> Bool {
-        attemptLog = ["实验 B：把当前输入法设为 nil"]
-        guard let controller = controller() else {
-            attemptLog.append("拿不到 UIKeyboardInputModeController")
-            return false
-        }
-        for name in ["setCurrentInputMode:", "_setCurrentInputMode:force:",
-                     "setCurrentInputModeInPreference:", "setCurrentUsedInputMode:",
-                     "setLastUsedInputMode:", "setNextInputModeToUse:"] {
-            callWithNil(controller, name)
-        }
-        attemptLog.append("回读 currentInputMode: \(currentIdentifier() ?? "nil")")
-        attemptLog.append("回读 偏好: \(preferenceIdentifier() ?? "nil")")
-        return currentIdentifier() == nil
-    }
-
-    /// 和 call 一样，只是第一个参数传 nil（实验 B 用）。
-    private static func callWithNil(_ object: NSObject, _ selectorName: String) {
-        let sel = NSSelectorFromString(selectorName)
-        guard object.responds(to: sel) else {
-            attemptLog.append("  \(selectorName)：没有")
-            return
-        }
-        let imp = object.method(for: sel)
-        let arity = selectorName.filter { $0 == ":" }.count
-        if arity == 0 {
-            typealias Fn0 = @convention(c) (AnyObject, Selector) -> Void
-            unsafeBitCast(imp, to: Fn0.self)(object, sel)
-        } else if arity == 1 {
-            typealias Fn1 = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
-            unsafeBitCast(imp, to: Fn1.self)(object, sel, nil)
-        } else {
-            typealias Fn2 = @convention(c) (AnyObject, Selector, AnyObject?, Bool) -> Void
-            unsafeBitCast(imp, to: Fn2.self)(object, sel, nil, true)
-        }
-        attemptLog.append("  \(selectorName)(nil)：已调用")
-    }
+    // MARK: - 单例
 
     private static func controller() -> NSObject? {
         singleton(className: "UIKeyboardInputModeController", classSelector: "sharedInputModeController")
@@ -541,30 +500,22 @@ struct HideKeyboardView: View {
         .wnCard()
     }
 
-    // MARK: - 实验（build 16）
+    // MARK: - 实验（build 17）
 
     private var experimentCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("实验（build 16）")
+            Text("实验（build 17）")
                 .font(.headline)
 
-            Text("实验 A（这版已经生效）：键盘扩展把「切换键我自己给」打开了。开着隐藏键盘时，去光遇里点一下输入框，看 iPhone 底部那条地球栏还在不在。")
+            Text("这版换了个办法：空白键盘一出来，就自己调系统的「收起键盘」，把自己收掉。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("实验 B：把当前输入法直接清空（nil）。点完去光遇点一下输入框，看键盘和底栏是不是干脆都不出来。做完把上面的总开关拨一下（关→开）就能恢复输入法。")
+            Text("去光遇里点一下输入框试试：\n① 键盘和系统底栏都没了，光遇的输入界面还在 → 成了，告诉我。\n② 光遇的输入界面也跟着被关掉、字打不了 → 这个办法不行，告诉我。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-
-            Button("实验 B：清空当前输入法") {
-                _ = KeyboardHider.experimentClearInputMode()
-                diagText = KeyboardHider.attemptLog.map { "  " + $0 }.joined(separator: "\n")
-                note = "已清空当前输入法（回读 \(KeyboardHider.currentIdentifier() ?? "nil")）"
-                refreshCurrent()
-            }
-            .font(.subheadline.weight(.semibold))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)

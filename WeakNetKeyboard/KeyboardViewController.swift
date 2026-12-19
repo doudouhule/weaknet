@@ -10,12 +10,14 @@ import UIKit
 /// 1. 根视图高度 1pt（优先级必须 required，低了会被系统自带的键盘高度约束压掉，
 ///    键盘照旧弹 216pt 出来）；背景透明、不放任何按键、不要地球键 —— 开关都在 App 里，
 ///    录屏里必须是干干净净的；
-/// 2. 宿主 App 的输入框依然保持聚焦，光标照常闪 —— 绝不能调用 dismissKeyboard()，
-///    那会结束当前输入会话（游戏里的聊天窗会直接关掉）；
+/// 2. 宿主 App 的输入框依然保持聚焦，光标照常闪；
+///    build 16 之前绝不调用 dismissKeyboard()（那会结束当前输入会话，游戏里的聊天窗会直接关掉），
+///    build 17 的实验 C 反过来——故意调用它，看能不能让系统底栏连键盘一起消失；
 /// 3. 清空 inputAssistantItem 的按钮组，去掉 iPadOS 键盘上方那条「输入辅助栏」
 ///    （听写 / 文本格式 / 收起键盘 那一排）；
-/// 4. needsInputModeSwitchKey：build 16 实验——改成 true（声称「切换键我自己提供」），
-///    看 iOS 26 会不会因此不再画它那条系统底栏（地球键）。build 15 之前是 false，无效。
+/// 4. needsInputModeSwitchKey = false（build 16 试过 true，无效，改回 false）。
+/// 5. 实验 C（build 17）：键盘一出现就调用公开接口 dismissKeyboard() 自己收起 ——
+///    看宿主（光遇）的输入界面会不会被一起关掉；不关的话就是「屏幕上一个键盘都没有」。
 final class KeyboardViewController: UIInputViewController {
 
     /// 键盘高度：1pt 的隐形高度（只剩屏幕底部一条缝）。
@@ -24,8 +26,8 @@ final class KeyboardViewController: UIInputViewController {
     private var heightConstraint: NSLayoutConstraint?
     private var clampAttempts = 0
 
-    /// 实验 A（build 16）：返回 true —— 「切换键我自己给」，看系统是否因此不画它的底栏。
-    override var needsInputModeSwitchKey: Bool { true }
+    /// 实验 A（build 16）试过 true：无效（系统照样画底栏），改回 false。
+    override var needsInputModeSwitchKey: Bool { false }
 
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
@@ -90,6 +92,13 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         hideShortcutBarIfVisible()
+
+        // 实验 C（build 17）：键盘一出来就调公开接口 dismissKeyboard() 自己收起，
+        // 屏幕上连那条 1pt 的缝和系统底栏（地球 / 麦克风）都不会留。
+        // 代价未知：如果宿主（光遇）的输入界面跟着一起关掉，这个实验就不成立。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.dismissKeyboard()
+        }
     }
 
     /// 试着藏掉 iPad 键盘上方那条「快捷键栏」（撤销 / 重做 / 粘贴 这一排）。
