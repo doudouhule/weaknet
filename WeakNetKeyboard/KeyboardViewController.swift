@@ -14,7 +14,8 @@ import UIKit
 ///    那会结束当前输入会话（游戏里的聊天窗会直接关掉）；
 /// 3. 清空 inputAssistantItem 的按钮组，去掉 iPadOS 键盘上方那条「输入辅助栏」
 ///    （听写 / 文本格式 / 收起键盘 那一排）；
-/// 4. needsInputModeSwitchKey = false：不要系统那套切换地球键。
+/// 4. needsInputModeSwitchKey：build 16 实验——改成 true（声称「切换键我自己提供」），
+///    看 iOS 26 会不会因此不再画它那条系统底栏（地球键）。build 15 之前是 false，无效。
 final class KeyboardViewController: UIInputViewController {
 
     /// 键盘高度：1pt 的隐形高度（只剩屏幕底部一条缝）。
@@ -23,8 +24,8 @@ final class KeyboardViewController: UIInputViewController {
     private var heightConstraint: NSLayoutConstraint?
     private var clampAttempts = 0
 
-    /// 不要系统的输入法切换键（切回系统键盘由 App 的开关负责）。
-    override var needsInputModeSwitchKey: Bool { false }
+    /// 实验 A（build 16）：返回 true —— 「切换键我自己给」，看系统是否因此不画它的底栏。
+    override var needsInputModeSwitchKey: Bool { true }
 
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
