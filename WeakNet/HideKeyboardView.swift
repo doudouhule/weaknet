@@ -8,15 +8,12 @@ import ObjectiveC
 /// （`UIKeyboardInputModeController -sharedInputModeController` 的 `currentInputMode`，
 /// 以及 `UIKeyboardImpl -sharedInstance` 的 `-setInputMode:`）：把当前输入法直接切到
 /// 「留影工具」的空白键盘（1pt 高、没有按键），就等价于「键盘不弹出来」。
-/// 调用不通的时候页面会明说，并把诊断信息给出来。
+/// 调用不通的时候页面会明说。
 enum KeyboardHider {
 
     static let keyboardBundleID = "com.weaknet.tool.keyboard"
     private static let previousKey = "wn.keyboard.previous"
     private static let identifierSelector = NSSelectorFromString("identifier")
-
-    /// 最近一次切换尝试的过程记录（诊断用）。
-    static private(set) var attemptLog: [String] = []
 
     private static func identifier(of mode: UITextInputMode) -> String? {
         let object = mode as NSObject
@@ -58,20 +55,15 @@ enum KeyboardHider {
     }
 
     /// 私有接口切换输入法：把能想到的路子都试一遍，哪条存在就走哪条。
-    /// 返回 true 表示至少成功调到了一个 setter（不一定确认生效 —— 回读结果记在 attemptLog）。
+    /// 返回 true 表示至少成功调到了一个 setter（不一定确认生效）。
     /// 回读确认之后还要「写偏好」（persist）—— 否则只有当前 App 里生效，换到别的 App 就露馅。
     private static func switchInputMode(to target: String) -> Bool {
-        attemptLog = []
         let targetMode = mode(for: target)
-        attemptLog.append("目标: \(target)")
-        attemptLog.append("目标对象: \(targetMode.map { String(describing: type(of: $0)) } ?? "nil")")
-        attemptLog.append("切换前: \(currentIdentifier() ?? "nil")")
         let argument: AnyObject = (targetMode as AnyObject?) ?? (target as NSString)
         var called = false
 
         // ① UIKeyboardInputModeController：controller.currentInputMode = <mode>
         if let controller = controller() {
-            attemptLog.append("UIKeyboardInputModeController.sharedInputModeController：拿到")
             if call(controller, "setCurrentInputMode:", argument: argument) { called = true }
             if call(controller, "_setCurrentInputMode:force:", argument: argument) { called = true }
             if call(controller, "setInputMode:", argument: argument) { called = true }
@@ -89,10 +81,8 @@ enum KeyboardHider {
         // ② UIKeyboardImpl：impl.setInputMode(<mode>)
         for classSelector in ["sharedInstance", "activeInstance"] {
             guard let impl = singleton(className: "UIKeyboardImpl", classSelector: classSelector) else {
-                attemptLog.append("UIKeyboardImpl.\(classSelector)：nil")
                 continue
             }
-            attemptLog.append("UIKeyboardImpl.\(classSelector)：拿到")
             if call(impl, "setInputMode:", argument: argument) { called = true }
             if verify(target) {
                 persist(controller(), argument: argument)
@@ -113,8 +103,6 @@ enum KeyboardHider {
         return called
     }
 
-    // MARK: - 单例
-
     private static func controller() -> NSObject? {
         singleton(className: "UIKeyboardInputModeController", classSelector: "sharedInputModeController")
     }
@@ -126,7 +114,6 @@ enum KeyboardHider {
     /// 这里调的是系统「地球键」切输入法时走的同一批方法（名字取自 UIKit 的运行时方法表）。
     private static func persist(_ controller: NSObject?, argument: AnyObject) {
         guard let controller = controller else { return }
-        attemptLog.append("写偏好:")
         call(controller, "setCurrentInputModeInPreference:", argument: argument)
         call(controller, "setCurrentUsedInputMode:", argument: argument)
         call(controller, "setLastUsedInputMode:", argument: argument)
@@ -134,7 +121,6 @@ enum KeyboardHider {
         call(controller, "setNextInputModeToUse:", argument: argument)
         call(controller, "_setCurrentAndNextInputModePreference", argument: nil)
         call(controller, "updateCurrentAndNextInputModes", argument: nil)
-        attemptLog.append("偏好里的输入法: \(preferenceIdentifier() ?? "nil")")
     }
 
     /// 系统偏好里记着的当前输入法 —— 别的 App / 重新弹键盘时读的是这个。
@@ -161,12 +147,7 @@ enum KeyboardHider {
     }
 
     private static func verify(_ target: String) -> Bool {
-        guard let current = currentIdentifier() else {
-            attemptLog.append("回读: nil")
-            return false
-        }
-        attemptLog.append("回读: \(current)")
-        return current == target
+        return currentIdentifier() == target
     }
 
     /// 调一个 +sharedInstance 之类的类方法（用运行时取 IMP，不要求 Swift 认识它的类型）。
@@ -186,7 +167,6 @@ enum KeyboardHider {
     private static func call(_ object: NSObject, _ selectorName: String, argument: AnyObject?) -> Bool {
         let sel = NSSelectorFromString(selectorName)
         guard object.responds(to: sel) else {
-            attemptLog.append("  \(selectorName)：没有")
             return false
         }
         let imp = object.method(for: sel)
@@ -201,96 +181,7 @@ enum KeyboardHider {
             typealias Fn2 = @convention(c) (AnyObject, Selector, AnyObject, Bool) -> Void
             unsafeBitCast(imp, to: Fn2.self)(object, sel, argument ?? NSNull(), true)
         }
-        attemptLog.append("  \(selectorName)：已调用")
         return true
-    }
-
-    private static func methodNames(_ cls: AnyClass, classMethods: Bool) -> [String] {
-        guard let target: AnyClass = classMethods ? object_getClass(cls) : cls else { return [] }
-        var count: UInt32 = 0
-        guard let list = class_copyMethodList(target, &count) else { return [] }
-        defer { free(list) }
-        var names: [String] = []
-        for i in 0..<Int(count) {
-            names.append(NSStringFromSelector(method_getName(list[i])))
-        }
-        return names
-    }
-
-    /// 诊断文本：给「开关不生效」的时候发给开发者看。
-    static func diagnostics() -> String {
-        var out: [String] = []
-        let device = UIDevice.current
-        out.append("\(device.systemName) \(device.systemVersion) · \(device.model)")
-        out.append("")
-        out.append("activeInputModes:")
-        for mode in UITextInputMode.activeInputModes {
-            out.append("  \(identifier(of: mode) ?? "?")  <\(String(describing: type(of: mode)))>")
-        }
-        out.append("")
-        out.append("当前输入法(currentInputMode): \(currentIdentifier() ?? "nil")")
-        out.append("偏好里的输入法(currentInputModeInPreference): \(preferenceIdentifier() ?? "nil")")
-        for name in ["UIKeyboardImpl", "UIKeyboardInputModeController", "UIKeyboardInputMode"] {
-            guard let cls = NSClassFromString(name) else {
-                out.append("✗ \(name)：不存在")
-                continue
-            }
-            let classNames = methodNames(cls, classMethods: true)
-            let instanceNames = methodNames(cls, classMethods: false)
-            out.append("✓ \(name)：类方法 \(classNames.count) 个，实例方法 \(instanceNames.count) 个")
-            let filteredClass = classNames.filter { n in
-                let s = n.lowercased()
-                return s.contains("shared") || s.contains("instance") || s.contains("current") || s.contains("default")
-            }
-            out.append("  类方法: " + (filteredClass.isEmpty ? "—" : filteredClass.prefix(16).joined(separator: ", ")))
-            let filteredInstance = instanceNames.filter { n in
-                let s = n.lowercased()
-                return s.contains("inputmode") || s.contains("currentinput")
-            }
-            out.append("  实例方法: " + (filteredInstance.isEmpty ? "—" : filteredInstance.prefix(40).joined(separator: ", ")))
-            let shortcutNames = instanceNames.filter { n in
-                let s = n.lowercased()
-                return s.contains("shortcut") || s.contains("assistant")
-            }
-            out.append("  shortcut/assistant: " + (shortcutNames.isEmpty ? "—" : shortcutNames.prefix(40).joined(separator: ", ")))
-        }
-        out.append("")
-        out.append("上次切换:")
-        out.append(contentsOf: attemptLog.map { "  " + $0 })
-        return out.joined(separator: "\n")
-    }
-
-    /// 键盘窗口的视图层级（诊断用）——
-    /// 找「底部那条地球 / 麦克风栏」是系统哪个视图画的，好决定下一版藏谁。
-    /// 用法：开着隐藏键盘，点一下「试一下」的输入框（键盘那块区域出来），再点按钮生成。
-    static func windowTree() -> String {
-        var lines: [String] = []
-        var budget = 260
-
-        func walk(_ v: UIView, _ depth: Int) {
-            guard budget > 0, depth <= 8 else { return }
-            let f = v.frame
-            var line = String(repeating: "  ", count: depth) + String(describing: type(of: v))
-            line += " \(Int(f.size.width))x\(Int(f.size.height))"
-            line += " y=\(Int(f.origin.y))"
-            if v.isHidden { line += " hidden" }
-            if v.alpha < 0.999 { line += " a=\(String(format: "%.2f", v.alpha))" }
-            lines.append(line)
-            budget -= 1
-            for sub in v.subviews { walk(sub, depth + 1) }
-        }
-
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-        lines.append("windows: \(windows.count)")
-        for (i, w) in windows.enumerated() {
-            lines.append("win\(i) \(type(of: w)) level=\(w.windowLevel.rawValue) hidden=\(w.isHidden) \(Int(w.frame.size.width))x\(Int(w.frame.size.height))")
-            // 普通窗口（App 自己）跳过，只看键盘/系统浮在外面的窗口
-            if w.windowLevel == .normal || w.isHidden { continue }
-            walk(w, 1)
-        }
-        return lines.joined(separator: "\n")
     }
 
     /// 跳到 设置 → 通用 → 键盘 → 键盘。
@@ -326,7 +217,6 @@ struct HideKeyboardView: View {
     @AppStorage("wn.hideKeyboard.on") private var isOn = false
     @State private var testText = ""
     @State private var note = ""
-    @State private var diagText = ""
     @State private var current = ""
 
     var body: some View {
@@ -338,8 +228,6 @@ struct HideKeyboardView: View {
                     if !KeyboardHider.isEnabled { installCard }
                     testCard
                     fallbackCard
-                    experimentCard
-                    diagCard
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
@@ -500,76 +388,6 @@ struct HideKeyboardView: View {
         .wnCard()
     }
 
-    // MARK: - 实验（build 17）
-
-    private var experimentCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("实验（build 17）")
-                .font(.headline)
-
-            Text("这版换了个办法：空白键盘一出来，就自己调系统的「收起键盘」，把自己收掉。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("去光遇里点一下输入框试试：\n① 键盘和系统底栏都没了，光遇的输入界面还在 → 成了，告诉我。\n② 光遇的输入界面也跟着被关掉、字打不了 → 这个办法不行，告诉我。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .wnCard()
-    }
-
-    // MARK: - 诊断
-
-    private var diagCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("诊断")
-                .font(.headline)
-
-            Text("开关不生效的时候用：点「生成诊断信息」，再点「复制」，把文字发给我。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("找 iPhone 底部那条地球 / 麦克风栏：开着隐藏键盘时先点一下「试一下」的输入框，再点「键盘视图」，把出来的文字截图或复制发我。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 12) {
-                Button("生成诊断信息") {
-                    diagText = KeyboardHider.diagnostics()
-                }
-                .font(.subheadline.weight(.semibold))
-
-                Button("键盘视图") {
-                    diagText = KeyboardHider.windowTree()
-                }
-                .font(.subheadline.weight(.semibold))
-
-                if !diagText.isEmpty {
-                    Button("复制") {
-                        UIPasteboard.general.string = diagText
-                    }
-                    .font(.subheadline.weight(.semibold))
-                }
-            }
-
-            if !diagText.isEmpty {
-                Text(diagText)
-                    .font(.system(size: 10, design: .monospaced))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .wnCard()
-    }
-
     // MARK: - 动作
 
     private func refreshCurrent() {
@@ -585,7 +403,7 @@ struct HideKeyboardView: View {
                 return
             }
             guard KeyboardHider.turnOn() else {
-                note = "切换失败：这台系统上没找到能用的输入法切换接口 —— 点最下面的「生成诊断信息」复制发我。"
+                note = "切换失败：这台系统上没找到能用的输入法切换接口。"
                 isOn = false
                 return
             }
